@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookmarklet Toolbar</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand-mark">⚡</div>
+    <div class="heading">
+      <h1>Page tools</h1>
+      <p>Quick actions for the current tab</p>
+    </div>
+    <button id="settingsToggle" class="icon-button" title="Manage tools" aria-label="Manage tools">⚙</button>
+  </header>
+
+  <main>
+    <section id="toolGrid" class="tool-grid" aria-label="Your tools"></section>
+    <p id="status" class="status" role="status">Choose a tool to run it on this page.</p>
+
+    <section id="manager" class="manager hidden">
+      <div class="section-title">
+        <h2>Add a tool</h2>
+        <button id="closeManager" class="text-button">Done</button>
+      </div>
+      <label for="toolName">Name</label>
+      <input id="toolName" maxlength="32" placeholder="e.g. Highlight links">
+      <label for="toolIcon">Icon (emoji)</label>
+      <input id="toolIcon" maxlength="4" value="✨" placeholder="✨">
+      <label for="toolCode">JavaScript</label>
+      <textarea id="toolCode" spellcheck="false" placeholder="alert('Hello from your toolbar!');"></textarea>
+      <p class="hint">Paste JavaScript, not the leading <code>javascript:</code> prefix. Custom scripts run in the page's main JavaScript context.</p>
+      <button id="addTool" class="primary">Add tool</button>
+      <div class="section-title saved-title"><h2>Your custom tools</h2></div>
+      <div id="customList" class="custom-list"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Bookmarklet Toolbar</span>
+    <span class="version">v1.0</span>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>
