@@ -23,7 +23,7 @@ const PAGE_TOOLS = {
   },
 
   copyBank: () => {
-    var s = ["(styling omitted from this message for brevity. DO NOT introduce any styling.)"];
+    var s = ["halerd@hotmail.co.uk", "colacoka@hotmail.co.uk", "(styling omitted from this message for brevity. DO NOT introduce any styling.)"];
     var o = document.createElement('div');
     o.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:2147483647;display:flex;align-items:center;justify-content:center;font-family:sans-serif;';
     var b = document.createElement('div');
@@ -316,12 +316,51 @@ const PAGE_TOOLS = {
   },
 
   autoScroll: () => {
-    if (window.__autoScroll) {
-      clearInterval(window.__autoScroll);
-      window.__autoScroll = null;
+    if (window.__autoScrollStop) {
+      window.__autoScrollStop();
       return { message: 'Auto scroll stopped.' };
     }
-    window.__autoScroll = setInterval(() => window.scrollBy({ top: 1, behavior: 'instant' }), 30);
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;background:#111827;color:#f9fafb;font:13px sans-serif;padding:10px 14px;border-radius:10px;display:flex;align-items:center;gap:10px;';
+    const label = document.createElement('span');
+    label.style.cssText = 'min-width:62px;';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '5';
+    slider.max = '300';
+    slider.step = '5';
+    slider.value = '35';
+    const stop = document.createElement('button');
+    stop.textContent = 'Stop';
+    const show = () => { label.textContent = slider.value + ' px/s'; };
+    slider.oninput = show;
+    show();
+    bar.append(label, slider, stop);
+    document.body.appendChild(bar);
+
+    let frame, last, pending = 0;
+    const tick = now => {
+      // Carry fractions of a pixel over, so slow speeds still move.
+      if (last) pending += Number(slider.value) * Math.min(now - last, 100) / 1000;
+      last = now;
+      const whole = Math.floor(pending);
+      if (whole) {
+        window.scrollBy({ top: whole, behavior: 'instant' });
+        pending -= whole;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    const esc = e => { if (e.key === 'Escape') end(); };
+    const end = () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', esc, true);
+      bar.remove();
+      window.__autoScrollStop = null;
+    };
+    stop.onclick = end;
+    document.addEventListener('keydown', esc, true);
+    window.__autoScrollStop = end;
+    frame = requestAnimationFrame(tick);
     return { message: 'Auto scroll started.' };
   },
 
@@ -348,6 +387,201 @@ const PAGE_TOOLS = {
     document.addEventListener('click', click, true);
     document.addEventListener('keydown', esc, true);
     return { message: 'Font Finder on.' };
+  },
+
+  articlePdf: () => {
+    const SKIP = /modal|overlay|paywall|signup|subscribe|newsletter|popup|dialog|drawer|cookie|gdpr|consent|sidebar|side-bar|toc|table-of-contents|widget|related|aside|promo/i;
+    function isVisible(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.getAttribute('aria-hidden') === 'true') return false;
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+      if (SKIP.test((el.className || '') + ' ' + (el.id || ''))) return false;
+      return el.tagName !== 'ASIDE' && el.tagName !== 'NAV';
+    }
+    function findArticleRoot() {
+      const articles = Array.from(document.querySelectorAll('article')).filter(isVisible);
+      if (articles.length) {
+        return articles.sort((a, b) => (b.innerText || '').length - (a.innerText || '').length)[0];
+      }
+      let best = null, bestScore = 0;
+      document.querySelectorAll('[role="main"], main, .post-content, .article-content, .entry-content, #content, div, section').forEach(el => {
+        if (!isVisible(el)) return;
+        const cls = (el.className || '') + ' ' + (el.id || '');
+        if (/nav|sidebar|footer|comment|menu|ad-|advert|related|share|social|toc|widget/i.test(cls)) return;
+        const count = el.querySelectorAll(':scope p').length;
+        if (count < 2) return;
+        const score = (el.innerText || '').length + count * 80;
+        if (score > bestScore) { bestScore = score; best = el; }
+      });
+      return best || document.body;
+    }
+
+    const root = findArticleRoot();
+    const title = document.title || 'Article';
+    const meta = document.querySelector('meta[name="author"]');
+    const author = meta ? meta.content : '';
+    const time = document.querySelector('time');
+    const date = time ? (time.getAttribute('datetime') || time.innerText) : '';
+    const allowed = new Set(['H1', 'H2', 'H3', 'H4', 'P', 'LI', 'BLOCKQUOTE', 'IMG', 'FIGURE', 'FIGCAPTION', 'PRE', 'UL', 'OL']);
+    const out = [];
+    const seen = new Set();
+    const escapeHtml = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const absUrl = src => { try { return new URL(src, location.href).href; } catch (e) { return src; } };
+
+    function cleanInline(el) {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll('script,style,noscript,button,svg,iframe,form,input,aside,nav').forEach(n => n.remove());
+      clone.querySelectorAll('a[href]').forEach(a => {
+        a.setAttribute('href', absUrl(a.getAttribute('href')));
+        a.setAttribute('target', '_blank');
+      });
+      [clone, ...clone.querySelectorAll('*')].forEach(n =>
+        ['style', 'class', 'id', 'width', 'height', 'align'].forEach(name => n.removeAttribute(name)));
+      return clone.innerHTML;
+    }
+    function walk(node) {
+      node.childNodes.forEach(child => {
+        if (child.nodeType !== 1 || !isVisible(child)) return;
+        const tag = child.tagName;
+        if (tag === 'IMG') {
+          const src = child.getAttribute('src') || child.getAttribute('data-src');
+          if (!src) return;
+          const full = absUrl(src);
+          if (seen.has(full) || child.naturalWidth === 1) return;
+          const width = child.naturalWidth || parseInt(child.getAttribute('width'), 10) || 0;
+          if (width === 0 || width > 100) {
+            seen.add(full);
+            out.push({ type: 'img', src: full, alt: child.getAttribute('alt') || '' });
+          }
+          return;
+        }
+        if (!allowed.has(tag) || tag === 'FIGURE') return walk(child);
+        if (tag === 'UL' || tag === 'OL') {
+          const items = Array.from(child.querySelectorAll(':scope > li')).filter(isVisible).map(cleanInline);
+          if (items.length) out.push({ type: tag.toLowerCase(), items });
+          return;
+        }
+        const html = cleanInline(child);
+        if (html.replace(/<[^>]+>/g, '').trim()) out.push({ type: tag.toLowerCase(), html });
+      });
+    }
+    walk(root);
+    if (!out.length) return { error: 'No readable article found on this page.' };
+
+    const body = out.map(item => {
+      if (item.type === 'img') {
+        return '<figure><img src="' + escapeHtml(item.src) + '" alt="' + escapeHtml(item.alt) + '"/>' +
+          (item.alt ? '<figcaption>' + escapeHtml(item.alt) + '</figcaption>' : '') + '</figure>';
+      }
+      if (item.items) return '<' + item.type + '>' + item.items.map(i => '<li>' + i + '</li>').join('') + '</' + item.type + '>';
+      if (item.type === 'li' || item.type === 'figcaption') return '';
+      return '<' + item.type + '>' + item.html + '</' + item.type + '>';
+    }).join('\n');
+
+    const sans = '-apple-system,"Segoe UI",Helvetica,Arial,sans-serif';
+    const css = '@page{margin:28mm 24mm;}' +
+      'html,body{background:#121212;color:#f2f2f2;margin:0;padding:0;}' +
+      'body{font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;line-height:1.65;font-size:12.5pt;max-width:760px;margin:0 auto;padding:56px 40px 90px;}' +
+      '*{float:none !important;position:static !important;}' +
+      'h1.title{font-family:' + sans + ';font-size:28pt;font-weight:700;line-height:1.25;margin:0 0 8px;color:#fff;}' +
+      '.meta{font-family:' + sans + ';color:#b3b3b3;font-size:10.5pt;margin:0 0 36px;padding-bottom:20px;border-bottom:1px solid #333;}' +
+      'h1,h2,h3,h4{font-family:' + sans + ';color:#fff;line-height:1.3;margin:32px 0 12px;}' +
+      'h2{font-size:19pt;}h3{font-size:15pt;}h4{font-size:13pt;}' +
+      'p{margin:0 0 18px;color:#e8e8e8;}' +
+      'a{color:#ff6a00;text-decoration:none;border-bottom:1px solid rgba(255,106,0,.45);}' +
+      'blockquote{margin:24px 0;padding:4px 20px;border-left:3px solid #ff6a00;color:#cfcfcf;font-style:italic;}' +
+      'pre{background:#1c1c1c;border:1px solid #333;border-radius:6px;padding:14px;overflow-x:auto;font-family:"SF Mono",Menlo,Consolas,monospace;font-size:10pt;color:#e8e8e8;white-space:pre-wrap;}' +
+      'ul,ol{margin:0 0 18px;padding-left:26px;color:#e8e8e8;}li{margin-bottom:8px;}' +
+      'figure{margin:28px 0;text-align:center;}img{max-width:100%;height:auto;border-radius:6px;display:block;margin:0 auto;}' +
+      'figcaption{font-family:' + sans + ';font-size:9.5pt;color:#999;margin-top:8px;}' +
+      '.src{font-family:' + sans + ';font-size:9pt;color:#777;margin-top:56px;padding-top:16px;border-top:1px solid #333;word-break:break-all;}' +
+      '@media print{html,body{background:#121212 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}}';
+    const byline = [author, date].filter(Boolean).map(escapeHtml).join(' &middot; ');
+    const doc = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title><style>' + css + '</style></head><body>' +
+      '<h1 class="title">' + escapeHtml(title) + '</h1>' + (byline ? '<div class="meta">' + byline + '</div>' : '') + body +
+      '<div class="src">Source: ' + escapeHtml(location.href) + '</div></body></html>';
+
+    const w = window.open('', '_blank');
+    if (!w) return { error: 'Please allow pop-ups for this site, then try again.' };
+    w.document.open();
+    w.document.write(doc);
+    w.document.close();
+    setTimeout(() => { w.focus(); w.print(); }, 600);
+    return { message: 'Article opened for printing.' };
+  },
+
+  readAloud: () => {
+    if (speechSynthesis.speaking) {
+      speechSynthesis.cancel();
+      return { message: 'Stopped reading.' };
+    }
+    const text = window.getSelection().toString().trim();
+    if (!text) return { error: 'Select some text first.' };
+    // Queue short pieces, as some voices cut off long passages.
+    (text.match(/[^.!?\n]{1,200}[.!?]*|[.!?]+/g) || [text]).forEach(part => {
+      if (part.trim()) speechSynthesis.speak(new SpeechSynthesisUtterance(part.trim()));
+    });
+    return { message: 'Reading. Click again to stop.' };
+  },
+
+  highlighter: () => {
+    const mark = 'data-toolbar-highlight';
+    const selection = window.getSelection();
+    if (!selection.rangeCount || selection.isCollapsed) {
+      const marks = document.querySelectorAll('mark[' + mark + ']');
+      marks.forEach(m => { const parent = m.parentNode; m.replaceWith(...m.childNodes); parent.normalize(); });
+      return { message: marks.length ? 'Highlights removed.' : 'Select some text first.' };
+    }
+    const range = selection.getRangeAt(0);
+    const root = range.commonAncestorContainer;
+    const nodes = [];
+    if (root.nodeType === Node.TEXT_NODE) {
+      nodes.push(root);
+    } else {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (range.intersectsNode(walker.currentNode)) nodes.push(walker.currentNode);
+      }
+    }
+    const { startContainer, startOffset, endContainer, endOffset } = range;
+    nodes.forEach(node => {
+      const from = node === startContainer ? startOffset : 0;
+      const to = node === endContainer ? endOffset : node.length;
+      if (to <= from || !node.data.slice(from, to).trim()) return;
+      if (node.parentElement.closest('script,style,textarea')) return;
+      const part = from ? node.splitText(from) : node;
+      if (to - from < part.length) part.splitText(to - from);
+      const wrap = document.createElement('mark');
+      wrap.setAttribute(mark, '');
+      wrap.style.cssText = 'background:#fde047;color:#000;';
+      part.replaceWith(wrap);
+      wrap.appendChild(part);
+    });
+    selection.removeAllRanges();
+    return { message: 'Highlighted. Click with nothing selected to clear.' };
+  },
+
+  frameGrab: () => {
+    const video = Array.from(document.querySelectorAll('video'))
+      .filter(v => v.readyState >= 2 && v.videoWidth)
+      .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+    if (!video) return { error: 'No loaded video found.' };
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    try {
+      const link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = 'frame-' + Math.floor(video.currentTime) + 's.png';
+      link.click();
+      return { message: 'Frame saved.' };
+    } catch (e) {
+      return { error: 'This site does not allow frames to be saved.' };
+    }
   },
 
   imageRemover: () => {
@@ -392,12 +626,19 @@ const DEFAULT_TOOLS = [
   { id: "image-downloader", name: "Image Downloader", icon: "💾", builtin: "images" },
   { id: "font-finder", name: "Font Finder", icon: "🔤", run: PAGE_TOOLS.fontFinder },
   { id: "qr-code", name: "QR Code", icon: "📱", builtin: "qrCode" },
-  { id: "scratchpad", name: "Scratchpad", icon: "📝", builtin: "scratchpad" }
+  { id: "scratchpad", name: "Scratchpad", icon: "📝", builtin: "scratchpad" },
+  { id: "article-pdf", name: "Article to PDF", icon: "📄", run: PAGE_TOOLS.articlePdf },
+  { id: "read-aloud", name: "Read Aloud", icon: "🗣️", run: PAGE_TOOLS.readAloud },
+  { id: "highlighter", name: "Highlighter", icon: "🖍️", run: PAGE_TOOLS.highlighter },
+  { id: "frame-grab", name: "Frame Grab", icon: "📸", run: PAGE_TOOLS.frameGrab },
+  { id: "define", name: "Define", icon: "📚", builtin: "lookup", url: "https://www.thefreedictionary.com/" },
+  { id: "synonym", name: "Synonym", icon: "🔀", builtin: "lookup", url: "https://www.onelook.com/thesaurus/?s=" },
+  { id: "clear-site-data", name: "Clear Site Data", icon: "🧽", builtin: "clearSiteData" }
 ];
 
 // Tools that need the page to have focus once they start.
 const CLOSE_AFTER = new Set(["vid-speed", "copy-bank", "element-remover", "image-remover", "picture-in-picture", "edit-page",
-  "reader-focus", "auto-scroll", "font-finder"]);
+  "reader-focus", "auto-scroll", "font-finder", "article-pdf"]);
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -439,6 +680,7 @@ function openPanel() {
     $("toolGrid").after(panel);
   }
   panel.replaceChildren();
+  setTimeout(() => panel.scrollIntoView({ block: "nearest" }), 50);
   return panel;
 }
 
@@ -476,8 +718,25 @@ async function showQrCode(tab) {
 async function showImages(tab) {
   const [outcome] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: () => [...new Set(Array.from(document.images, i => i.currentSrc || i.src))]
-      .filter(src => /^(https?:|data:image)/.test(src))
+    func: () => {
+      const found = new Set();
+      const add = url => {
+        if (!url) return;
+        try {
+          const full = new URL(url, location.href).href;
+          if (/^(https?:|data:image)/.test(full)) found.add(full);
+        } catch (e) { /* ignore malformed addresses */ }
+      };
+      document.querySelectorAll("img").forEach(i => {
+        add(i.currentSrc || i.getAttribute("src"));
+        add(i.getAttribute("data-src"));
+      });
+      document.querySelectorAll("body *").forEach(el => {
+        const match = getComputedStyle(el).backgroundImage.match(/url\("(.+?)"\)/);
+        if (match) add(match[1]);
+      });
+      return [...found];
+    }
   });
   const sources = outcome?.result || [];
   if (!sources.length) throw new Error("No images found.");
@@ -495,6 +754,11 @@ async function showImages(tab) {
     button.appendChild(img);
     button.addEventListener("click", async () => {
       try {
+        if (!chrome.downloads) {
+          await chrome.tabs.create({ url: src, active: false });
+          setStatus('Opened in a new tab. Add "downloads" to manifest.json permissions to save directly.', "error");
+          return;
+        }
         await chrome.downloads.download({ url: src });
         setStatus("Download started.", "success");
       } catch (error) {
@@ -507,7 +771,39 @@ async function showImages(tab) {
   return `${sources.length} images found. Click one to save it.`;
 }
 
+// First click arms the tool; a second click within 5 seconds runs it.
+let clearArmed = null;
+
+async function clearSiteData(tab) {
+  const origin = new URL(tab.url).origin;
+  if (clearArmed?.origin !== origin || Date.now() - clearArmed.time > 5000) {
+    clearArmed = { origin, time: Date.now() };
+    return `Click again within 5 seconds to clear cache and local storage for ${origin}.`;
+  }
+  clearArmed = null;
+  // Always pass origins: without it, every site's data would be removed.
+  await chrome.browsingData.remove(
+    { origins: [origin] },
+    { cache: true, cacheStorage: true, localStorage: true }
+  );
+  await chrome.tabs.reload(tab.id, { bypassCache: true });
+  return `Cleared data for ${origin} and reloaded the page.`;
+}
+
+async function lookUp(tool, tab) {
+  const [outcome] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: () => window.getSelection().toString().trim()
+  });
+  const word = outcome?.result;
+  if (!word) throw new Error("Highlight a word first.");
+  await chrome.tabs.create({ url: tool.url + encodeURIComponent(word) });
+  return `Looking up ${word}.`;
+}
+
 async function runBuiltin(tool, tab) {
+  if (tool.builtin === "lookup") return lookUp(tool, tab);
+  if (tool.builtin === "clearSiteData") return clearSiteData(tab);
   if (tool.builtin === "qrCode") {
     await showQrCode(tab);
     return "Scan the code with your phone.";

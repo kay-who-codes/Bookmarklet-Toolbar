@@ -21,15 +21,22 @@ A small Manifest V3 extension for Chrome and Microsoft Edge. It adds a popup too
 | ✏️ Edit Page | Makes page text editable | Click again (edits remain until reload) |
 | 📌 Kill Sticky | Hides fixed overlays and unsticks sticky elements | Click again |
 | 📖 Reader Focus | Shows the article in a narrow column | Esc or Close |
-| 🛝 Auto Scroll | Scrolls the page slowly | Click again |
+| 🛝 Auto Scroll | Scrolls the page, with a speed slider | Stop, Esc or click again |
 | 💾 Image Downloader | Lists page images in the popup; click one to save it | |
 | 🔤 Font Finder | Shows the font, size, weight and colour of clicked text | Esc |
 | 📱 QR Code | Shows a QR code for the page address | |
 | 📝 Scratchpad | Notes saved in this browser | |
+| 📄 Article to PDF | Opens a dark, clean copy of the article and the print dialog | Close the new tab |
+| 🧽 Clear Site Data | Clears cache and local storage for the current site, then reloads (click twice) | Cannot be undone |
+| 🗣️ Read Aloud | Speaks the selected text | Click again |
+| 🖍️ Highlighter | Highlights the selected text in yellow | Click with nothing selected, or reload |
+| 📸 Frame Grab | Saves the current video frame as a PNG | |
+| 📚 Define | Looks up the highlighted word on The Free Dictionary | |
+| 🔀 Synonym | Looks up the highlighted word on OneLook Thesaurus | |
 
 You can also add your own **custom tools**.
 
-The popup closes automatically after Vid Speed, CopyBank, Remove Element, Remove Images, Picture in Picture, Edit Page, Reader Focus, Auto Scroll and Font Finder.
+The popup closes automatically after Vid Speed, CopyBank, Remove Element, Remove Images, Picture in Picture, Edit Page, Reader Focus, Auto Scroll, Font Finder and Article to PDF.
 
 ## Install in Chrome or Edge
 
@@ -38,7 +45,7 @@ The popup closes automatically after Vid Speed, CopyBank, Remove Element, Remove
 3. Check that `manifest.json` includes these permissions, keeping any others already there:
 
    ```json
-   "permissions": ["activeTab", "scripting", "storage", "downloads"]
+   "permissions": ["activeTab", "scripting", "storage", "clipboardWrite", "downloads", "browsingData"]
    ```
 
 4. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
