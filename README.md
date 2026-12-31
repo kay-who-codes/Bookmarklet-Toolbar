@@ -4,7 +4,7 @@ A small Manifest V3 extension for Chrome and Microsoft Edge. It adds a popup too
 
 ## Included tools
 
-The 29 built-in tools are grouped by category, and each button is tinted to match. Hover over a button to see its category.
+The 36 built-in tools are grouped by category, and each button is tinted to match. Hover over a button to see its category.
 
 ### Reading (blue)
 
@@ -18,6 +18,7 @@ The 29 built-in tools are grouped by category, and each button is tinted to matc
 | 🅰️ Font-Select | Changes the page's text to a chosen font | Reset to original, or reload |
 | 📚 Define | Looks up the highlighted word on The Free Dictionary | |
 | 🔀 Synonym | Looks up the highlighted word on OneLook Thesaurus | |
+| 🌍 Translate | Translates the selection, or the page, from English to Greek, Latin or Spanish | Close the new tab |
 
 ### Media (purple)
 
@@ -28,6 +29,7 @@ The 29 built-in tools are grouped by category, and each button is tinted to matc
 | 📸 Frame Grab | Saves the current video frame as a PNG | |
 | 🎵 Frequency-Switch | Plays audio and video at 432Hz pitch (about 1.8% slower) | Click again |
 | 💾 Image Downloader | Lists page images in the popup; click one to save it | |
+| 🔊 Volume Boost | Slider from 100% to 500% | Set to 100%; Close hides the slider |
 
 ### Editing (amber)
 
@@ -40,6 +42,8 @@ The 29 built-in tools are grouped by category, and each button is tinted to matc
 | ✂️ Remove Element | Removes the element you click | Esc before clicking; reload to restore |
 | 🖼️ Remove Images | Removes images you click | Click anything else to exit; reload to restore |
 | 📌 Kill Sticky | Hides fixed overlays and unsticks sticky elements | Click again |
+| 🌫️ Blur | Blurs inside or outside rectangles you draw | Clear all, then Done |
+| ✍️ Draw | Draws over the page | Close |
 
 ### Utilities (green)
 
@@ -59,10 +63,13 @@ The 29 built-in tools are grouped by category, and each button is tinted to matc
 | 👁️ Show Passwords | Reveals password fields | Click again |
 | 🔓 Allow Copy/Paste | Gets around most copy, paste and right-click blocks | Reload |
 | 🧽 Clear Site Data | Clears cache and local storage for the current site, then reloads (click twice) | Cannot be undone |
+| 🍪 Clear Cookies | Removes this site's cookies and reloads (click twice) | Cannot be undone |
+| 🕵️ Tracker List | Lists outside domains the page loads files from | |
+| 🧼 Form Clear | Empties form fields | Cannot be undone |
 
 You can also add your own **custom tools**, which appear last in grey.
 
-The popup closes automatically after Vid Speed, CopyBank, Remove Element, Remove Images, Picture in Picture, Edit Page, Reader Focus, Auto Scroll, Font Finder and Article to PDF.
+The popup closes automatically after Vid Speed, CopyBank, Remove Element, Remove Images, Picture in Picture, Edit Page, Reader Focus, Auto Scroll, Font Finder, Article to PDF, Volume Boost, Blur and Draw.
 
 ## Install in Chrome or Edge
 

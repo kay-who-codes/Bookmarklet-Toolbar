@@ -619,6 +619,174 @@ const PAGE_TOOLS = {
     return { message: t.on ? 'Switched to 432Hz.' : 'Switched to 440Hz.' };
   },
 
+  volumeBoost: () => {
+    if (window.__boostClose) { window.__boostClose(); return { message: 'Volume slider closed.' }; }
+    const state = window.__boost || (window.__boost = { ctx: null, gains: new Map(), level: 100 });
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:2147483647;background:#111827;color:#f9fafb;font:13px sans-serif;padding:10px 14px;border-radius:10px;display:flex;align-items:center;gap:10px;';
+    const label = document.createElement('span');
+    const slider = Object.assign(document.createElement('input'), { type: 'range', min: '100', max: '500', step: '10' });
+    slider.value = state.level;
+    const close = Object.assign(document.createElement('button'), { textContent: 'Close' });
+    label.textContent = 'Volume ' + state.level + '%';
+    slider.oninput = async () => {
+      state.level = Number(slider.value);
+      state.ctx = state.ctx || new AudioContext();
+      await state.ctx.resume();
+      let blocked = 0;
+      document.querySelectorAll('video,audio').forEach(media => {
+        if (!state.gains.has(media)) {
+          // Routing cross-origin media through Web Audio would silence it.
+          const src = media.currentSrc;
+          if (!src) return;
+          const safe = /^(blob:|data:)/.test(src) || new URL(src).origin === location.origin || media.crossOrigin !== null;
+          if (!safe) { blocked++; return; }
+          try {
+            const gain = state.ctx.createGain();
+            state.ctx.createMediaElementSource(media).connect(gain).connect(state.ctx.destination);
+            state.gains.set(media, gain);
+          } catch (e) { blocked++; return; }
+        }
+        state.gains.get(media).gain.value = state.level / 100;
+      });
+      label.textContent = state.gains.size ? 'Volume ' + state.level + '%' : blocked ? 'Blocked by this site' : 'No media playing';
+    };
+    // Closing hides the slider but keeps the chosen volume.
+    window.__boostClose = () => { bar.remove(); window.__boostClose = null; };
+    close.onclick = () => window.__boostClose();
+    bar.append(label, slider, close);
+    document.body.appendChild(bar);
+    return { message: 'Volume slider opened.' };
+  },
+
+  blur: () => {
+    if (window.__blur) { window.__blur.open(); return { message: 'Blur tools opened.' }; }
+    const rects = [];
+    let outside = false, start = null, preview = null;
+    const make = css => { const el = document.createElement('div'); el.style.cssText = css; return el; };
+    const layers = make('position:fixed;inset:0;z-index:2147483644;pointer-events:none;');
+    const capture = make('position:fixed;inset:0;z-index:2147483645;cursor:crosshair;touch-action:none;');
+    const bar = make('position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#111827;padding:8px;border-radius:10px;display:flex;gap:8px;font:13px sans-serif;white-space:nowrap;');
+    const blurCss = 'position:fixed;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);';
+
+    // Rectangles are stored in page coordinates, so they follow scrolling.
+    const render = () => {
+      layers.replaceChildren();
+      if (!rects.length) return;
+      const view = rects.map(r => ({ x: r.x - scrollX, y: r.y - scrollY, w: r.w, h: r.h }));
+      if (!outside) {
+        view.forEach(r => layers.appendChild(make(blurCss + 'left:' + r.x + 'px;top:' + r.y + 'px;width:' + r.w + 'px;height:' + r.h + 'px;')));
+        return;
+      }
+      const holes = view.map(r => '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" fill="black"/>').join('');
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + innerWidth + '" height="' + innerHeight + '"><mask id="m"><rect width="100%" height="100%" fill="white"/>' + holes + '</mask><rect width="100%" height="100%" mask="url(#m)"/></svg>';
+      const sheet = make(blurCss + 'inset:0;');
+      sheet.style.maskImage = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+      layers.appendChild(sheet);
+    };
+    const box = e => ({
+      x: Math.min(start.x, e.clientX + scrollX), y: Math.min(start.y, e.clientY + scrollY),
+      w: Math.abs(e.clientX + scrollX - start.x), h: Math.abs(e.clientY + scrollY - start.y)
+    });
+    capture.onpointerdown = e => {
+      capture.setPointerCapture(e.pointerId);
+      start = { x: e.clientX + scrollX, y: e.clientY + scrollY };
+      preview = make('position:fixed;border:2px dashed #ef4444;box-sizing:border-box;');
+      capture.appendChild(preview);
+    };
+    capture.onpointermove = e => {
+      if (!start) return;
+      const r = box(e);
+      Object.assign(preview.style, { left: r.x - scrollX + 'px', top: r.y - scrollY + 'px', width: r.w + 'px', height: r.h + 'px' });
+    };
+    capture.onpointerup = e => {
+      if (!start) return;
+      const r = box(e);
+      if (r.w > 4 && r.h > 4) rects.push(r);
+      preview.remove();
+      start = null;
+      render();
+    };
+    const button = (text, action) => {
+      const b = Object.assign(document.createElement('button'), { textContent: text });
+      b.onclick = () => action(b);
+      bar.appendChild(b);
+    };
+    button('Blur: inside', b => { outside = !outside; b.textContent = outside ? 'Blur: outside' : 'Blur: inside'; render(); });
+    button('Clear all', () => { rects.length = 0; render(); });
+    button('Done', () => { capture.remove(); bar.remove(); });
+    addEventListener('scroll', render, true);
+    addEventListener('resize', render);
+    document.body.appendChild(layers);
+    window.__blur = { open: () => document.body.append(capture, bar) };
+    window.__blur.open();
+    return { message: 'Drag to draw a rectangle.' };
+  },
+
+  draw: () => {
+    if (window.__draw) { window.__draw(); return { message: 'Drawing closed.' }; }
+    const NS = 'http://www.w3.org/2000/svg';
+    const root = document.documentElement;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.style.cssText = 'position:absolute;top:0;left:0;z-index:2147483646;cursor:crosshair;touch-action:none;';
+    svg.setAttribute('width', root.scrollWidth);
+    svg.setAttribute('height', root.scrollHeight);
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#111827;color:#f9fafb;padding:8px;border-radius:10px;display:flex;align-items:center;gap:8px;font:13px sans-serif;white-space:nowrap;';
+    const colour = Object.assign(document.createElement('input'), { type: 'color', value: '#ef4444' });
+    const size = Object.assign(document.createElement('input'), { type: 'range', min: '2', max: '30', value: '5' });
+    let line = null;
+    // pageX is relative to the document, matching the SVG.
+    const point = e => e.pageX + ',' + e.pageY;
+    svg.onpointerdown = e => {
+      svg.setPointerCapture(e.pointerId);
+      line = document.createElementNS(NS, 'polyline');
+      Object.entries({ fill: 'none', stroke: colour.value, 'stroke-width': size.value, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', points: point(e) + ' ' + point(e) })
+        .forEach(([k, v]) => line.setAttribute(k, v));
+      svg.appendChild(line);
+    };
+    svg.onpointermove = e => { if (line) line.setAttribute('points', line.getAttribute('points') + ' ' + point(e)); };
+    svg.onpointerup = svg.onpointercancel = () => { line = null; };
+    const button = (text, action) => {
+      const b = Object.assign(document.createElement('button'), { textContent: text });
+      b.onclick = () => action(b);
+      bar.appendChild(b);
+    };
+    bar.append(colour, size);
+    button('Undo', () => svg.lastElementChild && svg.lastElementChild.remove());
+    button('Clear', () => svg.replaceChildren());
+    button('Pause', b => {
+      const paused = svg.style.pointerEvents !== 'none';
+      svg.style.pointerEvents = paused ? 'none' : 'auto';
+      b.textContent = paused ? 'Resume' : 'Pause';
+    });
+    window.__draw = () => { svg.remove(); bar.remove(); window.__draw = null; };
+    button('Close', () => window.__draw());
+    document.body.append(bar);
+    root.appendChild(svg);
+    return { message: 'Drawing on.' };
+  },
+
+  formClear: () => {
+    let count = 0;
+    document.querySelectorAll('input, textarea, select').forEach(field => {
+      if (field.disabled || field.readOnly || /^(hidden|submit|button|reset|image)$/.test(field.type)) return;
+      if (field.type === 'checkbox' || field.type === 'radio') {
+        if (!field.checked) return;
+        field.checked = false;
+      } else if (field.tagName === 'SELECT') {
+        field.selectedIndex = -1;
+      } else {
+        if (!field.value) return;
+        field.value = '';
+      }
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      count++;
+    });
+    return { message: 'Cleared ' + count + ' fields.' };
+  },
+
   imageRemover: () => {
     document.body.style.cursor = 'crosshair';
     document.querySelectorAll('img').forEach(img => {
@@ -670,12 +838,20 @@ const DEFAULT_TOOLS = [
   { id: "synonym", name: "Synonym", icon: "🔀", builtin: "lookup", url: "https://www.onelook.com/thesaurus/?s=" },
   { id: "font-select", name: "Font-Select", icon: "🅰️", builtin: "fontSelect" },
   { id: "frequency-switch", name: "Frequency-Switch", icon: "🎵", run: PAGE_TOOLS.frequencySwitch, world: "MAIN" },
+  { id: "translate", name: "Translate", icon: "🌍", builtin: "translate" },
+  { id: "volume-boost", name: "Volume Boost", icon: "🔊", run: PAGE_TOOLS.volumeBoost },
+  { id: "blur", name: "Blur", icon: "🌫️", run: PAGE_TOOLS.blur },
+  { id: "draw", name: "Draw", icon: "✍️", run: PAGE_TOOLS.draw },
+  { id: "tracker-list", name: "Tracker List", icon: "🕵️", builtin: "trackers" },
+  { id: "clear-cookies", name: "Clear Cookies", icon: "🍪", builtin: "clearCookies" },
+  { id: "form-clear", name: "Form Clear", icon: "🧼", run: PAGE_TOOLS.formClear },
   { id: "clear-site-data", name: "Clear Site Data", icon: "🧽", builtin: "clearSiteData" }
 ];
 
 // Tools that need the page to have focus once they start.
 const CLOSE_AFTER = new Set(["vid-speed", "copy-bank", "element-remover", "image-remover", "picture-in-picture", "edit-page",
-  "reader-focus", "auto-scroll", "font-finder", "article-pdf"]);
+  "reader-focus", "auto-scroll", "font-finder", "article-pdf",
+  "volume-boost", "blur", "draw"]);
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
@@ -906,7 +1082,95 @@ function showFonts(tab) {
   return "Choose a font.";
 }
 
+function showTranslate(tab) {
+  const panel = openPanel();
+  for (const [name, code] of [["Greek", "el"], ["Latin", "la"], ["Spanish", "es"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `English to ${name}`;
+    button.style.cssText = "display:block;width:100%;margin-bottom:5px;padding:8px;cursor:pointer;";
+    button.addEventListener("click", async () => {
+      try {
+        // Translate the selection if there is one, otherwise the whole page.
+        const [outcome] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => window.getSelection().toString().trim()
+        });
+        const text = outcome?.result;
+        const url = text
+          ? `https://translate.google.com/?sl=en&tl=${code}&op=translate&text=${encodeURIComponent(text)}`
+          : `https://translate.google.com/translate?sl=en&tl=${code}&u=${encodeURIComponent(tab.url)}`;
+        await chrome.tabs.create({ url });
+      } catch (error) {
+        setStatus(error.message, "error");
+      }
+    });
+    panel.appendChild(button);
+  }
+  return "Choose a language.";
+}
+
+async function showTrackers(tab) {
+  const [outcome] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: () => {
+      const urls = performance.getEntriesByType("resource").map(e => e.name);
+      document.querySelectorAll("script[src],img[src],iframe[src],link[href][rel=stylesheet]")
+        .forEach(el => urls.push(el.src || el.href));
+      const own = location.hostname.replace(/^www\./, "");
+      const counts = {};
+      new Set(urls).forEach(address => {
+        try {
+          const url = new URL(address);
+          if (!/^https?:$/.test(url.protocol)) return;
+          const host = url.hostname;
+          if (host === own || host.endsWith("." + own)) return;
+          counts[host] = (counts[host] || 0) + 1;
+        } catch (e) { /* ignore malformed addresses */ }
+      });
+      return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    }
+  });
+  const domains = outcome?.result || [];
+  if (!domains.length) return "No outside domains found.";
+  const panel = openPanel();
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copy list";
+  copy.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(domains.map(([host]) => host).join("\n"));
+    setStatus("List copied.", "success");
+  });
+  const list = document.createElement("ul");
+  list.style.cssText = "font-size:11px;padding-left:18px;overflow-wrap:anywhere;";
+  for (const [host, count] of domains) {
+    const item = document.createElement("li");
+    item.textContent = `${host} (${count})`;
+    list.appendChild(item);
+  }
+  panel.append(copy, list);
+  return `${domains.length} outside domains.`;
+}
+
+let cookiesArmed = null;
+
+async function clearCookies(tab) {
+  const origin = new URL(tab.url).origin;
+  if (cookiesArmed?.origin !== origin || Date.now() - cookiesArmed.time > 5000) {
+    cookiesArmed = { origin, time: Date.now() };
+    return `Click again within 5 seconds to sign out and clear cookies for ${origin}.`;
+  }
+  cookiesArmed = null;
+  // Always pass origins: without it, every site's cookies would be removed.
+  await chrome.browsingData.remove({ origins: [origin] }, { cookies: true });
+  await chrome.tabs.reload(tab.id);
+  return "Cookies cleared and page reloaded.";
+}
+
 async function runBuiltin(tool, tab) {
+  if (tool.builtin === "translate") return showTranslate(tab);
+  if (tool.builtin === "trackers") return showTrackers(tab);
+  if (tool.builtin === "clearCookies") return clearCookies(tab);
   if (tool.builtin === "fontSelect") return showFonts(tab);
   if (tool.builtin === "lookup") return lookUp(tool, tab);
   if (tool.builtin === "clearSiteData") return clearSiteData(tab);
@@ -983,11 +1247,11 @@ async function runPageTool(tool, tab) {
 
 // Button order follows the order of these categories.
 const CATEGORIES = [
-  { name: "Reading", colour: "#60a5fa", ids: ["dark-mode", "reader-focus", "reading-time", "auto-scroll", "read-aloud", "font-select", "define", "synonym"] },
-  { name: "Media", colour: "#c084fc", ids: ["vid-speed", "picture-in-picture", "frame-grab", "frequency-switch", "image-downloader"] },
-  { name: "Editing", colour: "#fbbf24", ids: ["invert-case", "highlighter", "edit-page", "uncheck-all", "element-remover", "image-remover", "kill-sticky"] },
+  { name: "Reading", colour: "#60a5fa", ids: ["dark-mode", "reader-focus", "reading-time", "auto-scroll", "read-aloud", "font-select", "define", "synonym", "translate"] },
+  { name: "Media", colour: "#c084fc", ids: ["vid-speed", "picture-in-picture", "frame-grab", "frequency-switch", "volume-boost", "image-downloader"] },
+  { name: "Editing", colour: "#fbbf24", ids: ["invert-case", "highlighter", "edit-page", "uncheck-all", "element-remover", "image-remover", "kill-sticky", "blur", "draw"] },
   { name: "Utilities", colour: "#34d399", ids: ["copy-bank", "article-pdf", "color-picker", "font-finder", "qr-code", "scratchpad"] },
-  { name: "Privacy", colour: "#f87171", ids: ["show-passwords", "allow-copy-paste", "clear-site-data"] },
+  { name: "Privacy", colour: "#f87171", ids: ["show-passwords", "allow-copy-paste", "clear-site-data", "clear-cookies", "tracker-list", "form-clear"] },
   { name: "Custom", colour: "#9ca3af", ids: [] }
 ];
 const CUSTOM = CATEGORIES[CATEGORIES.length - 1];
