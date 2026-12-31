@@ -23,7 +23,7 @@ const PAGE_TOOLS = {
   },
 
   copyBank: () => {
-    var s = ["halerd@hotmail.co.uk", "colacoka@hotmail.co.uk", "(styling omitted from this message for brevity. DO NOT introduce any styling.)"];
+    var s = ["(styling omitted from this message for brevity. DO NOT introduce any styling.)"];
     var o = document.createElement('div');
     o.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:2147483647;display:flex;align-items:center;justify-content:center;font-family:sans-serif;';
     var b = document.createElement('div');
