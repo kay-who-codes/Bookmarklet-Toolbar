@@ -282,14 +282,14 @@ const PAGE_TOOLS = {
 
     const box = document.createElement('div');
     box.id = '__reader_focus';
-    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:auto;background:#faf9f6;';
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:auto;background:#121212;color-scheme:dark;';
     const column = document.createElement('div');
-    column.style.cssText = 'max-width:680px;margin:0 auto;padding:40px 24px;font:19px/1.7 Georgia,serif;color:#222;';
+    column.style.cssText = 'max-width:680px;margin:0 auto;padding:40px 24px;font:19px/1.7 Arial,sans-serif;color:#e8e8e8;';
     const close = document.createElement('button');
     close.textContent = 'Close (Esc)';
     const title = document.createElement('h1');
     title.textContent = document.title;
-    title.style.cssText = 'color:#111;font-size:30px;line-height:1.3;';
+    title.style.cssText = 'font-family:Arial,sans-serif;color:#fff;font-size:30px;line-height:1.3;';
     column.append(close, title);
     source.querySelectorAll('h2,h3,p,li,blockquote,pre,img').forEach(node => {
       if (node.closest('nav,aside,footer') || node.parentElement.closest('li,blockquote,pre')) return;
@@ -302,7 +302,7 @@ const PAGE_TOOLS = {
       } else {
         copy = document.createElement(node.tagName === 'LI' ? 'p' : node.tagName);
         copy.textContent = (node.tagName === 'LI' ? '• ' : '') + node.innerText;
-        copy.style.cssText = 'color:#222;' + (node.tagName === 'PRE' ? 'white-space:pre-wrap;' : '');
+        copy.style.cssText = 'font-family:' + (node.tagName === 'PRE' ? 'monospace' : 'Arial,sans-serif') + ';color:#e8e8e8;' + (node.tagName === 'PRE' ? 'white-space:pre-wrap;' : '');
       }
       column.appendChild(copy);
     });
@@ -584,6 +584,41 @@ const PAGE_TOOLS = {
     }
   },
 
+  frequencySwitch: () => {
+    const w = window, R = 432 / 440;
+    if (!w.__t432) {
+      const t = w.__t432 = { on: false, s: new Set() };
+      t.set = m => {
+        t.s.add(m);
+        if (t.on) {
+          m.preservesPitch = false;
+          if (m._r === undefined || Math.abs(m.playbackRate - m._r) > 0.0001) {
+            m._b = m.playbackRate;
+            m._r = m._b * R;
+            m.playbackRate = m._r;
+          }
+        } else if (m._r !== undefined) {
+          if (Math.abs(m.playbackRate - m._r) < 0.0001) m.playbackRate = m._b;
+          m.preservesPitch = true;
+          delete m._r;
+        }
+      };
+      const P = HTMLMediaElement.prototype, play = P.play;
+      P.play = function () { t.set(this); return play.apply(this, arguments); };
+      ['play', 'ratechange'].forEach(e => document.addEventListener(e, x => t.on && t.set(x.target), true));
+    }
+    const t = w.__t432;
+    t.on = !t.on;
+    document.querySelectorAll('video,audio').forEach(t.set);
+    t.s.forEach(t.set);
+    const d = document.createElement('div');
+    d.textContent = t.on ? '432Hz' : '440Hz';
+    d.style.cssText = 'position:fixed;top:20px;right:20px;z-index:2147483647;background:#111;color:#fff;padding:10px 16px;border-radius:8px;font:16px sans-serif';
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 1500);
+    return { message: t.on ? 'Switched to 432Hz.' : 'Switched to 440Hz.' };
+  },
+
   imageRemover: () => {
     document.body.style.cursor = 'crosshair';
     document.querySelectorAll('img').forEach(img => {
@@ -633,6 +668,8 @@ const DEFAULT_TOOLS = [
   { id: "frame-grab", name: "Frame Grab", icon: "📸", run: PAGE_TOOLS.frameGrab },
   { id: "define", name: "Define", icon: "📚", builtin: "lookup", url: "https://www.thefreedictionary.com/" },
   { id: "synonym", name: "Synonym", icon: "🔀", builtin: "lookup", url: "https://www.onelook.com/thesaurus/?s=" },
+  { id: "font-select", name: "Font-Select", icon: "🅰️", builtin: "fontSelect" },
+  { id: "frequency-switch", name: "Frequency-Switch", icon: "🎵", run: PAGE_TOOLS.frequencySwitch, world: "MAIN" },
   { id: "clear-site-data", name: "Clear Site Data", icon: "🧽", builtin: "clearSiteData" }
 ];
 
@@ -801,7 +838,76 @@ async function lookUp(tool, tab) {
   return `Looking up ${word}.`;
 }
 
+// "web" marks fonts loaded from Google Fonts; the rest must be installed.
+const FONTS = [
+  { name: "Arial" },
+  { name: "Roboto", web: true },
+  { name: "Century Gothic" },
+  { name: "Verdana" },
+  { name: "Georgia" },
+  { name: "Times New Roman" },
+  { name: "Trebuchet MS" },
+  { name: "Courier New" },
+  { name: "Comic Sans MS" },
+  { name: "Open Sans", web: true },
+  { name: "Lato", web: true },
+  { name: "Atkinson Hyperlegible", web: true }
+];
+
+const googleFontUrl = (name) =>
+  `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, "+")}:wght@400;700&display=swap`;
+
+async function applyFont(tab, name, href) {
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    args: [name, href],
+    func: (name, href) => {
+      document.querySelectorAll("[data-toolbar-font]").forEach(el => el.remove());
+      if (!name) return;
+      const add = (tag, props) => {
+        const el = Object.assign(document.createElement(tag), props);
+        el.setAttribute("data-toolbar-font", "");
+        document.head.appendChild(el);
+      };
+      if (href) add("link", { rel: "stylesheet", href });
+      // Skip common icon fonts, or their symbols turn into letters.
+      add("style", {
+        textContent: `body, body *:not([class*="icon"]):not([class*="fa-"]):not([class*="material-"]):not(i) { font-family: "${name}", sans-serif !important; }`
+      });
+    }
+  });
+}
+
+function showFonts(tab) {
+  const panel = openPanel();
+  const choices = [...FONTS, { name: "", label: "Reset to original" }];
+  for (const font of choices) {
+    if (font.web) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = googleFontUrl(font.name);
+      document.head.appendChild(link);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = font.label || font.name;
+    button.style.cssText = "display:block;width:100%;margin-bottom:5px;padding:8px;cursor:pointer;font-size:14px;text-align:left;";
+    if (font.name) button.style.fontFamily = `"${font.name}", sans-serif`;
+    button.addEventListener("click", async () => {
+      try {
+        await applyFont(tab, font.name, font.web ? googleFontUrl(font.name) : "");
+        setStatus(font.name ? `Font changed to ${font.name}.` : "Original fonts restored.", "success");
+      } catch (error) {
+        setStatus(error.message, "error");
+      }
+    });
+    panel.appendChild(button);
+  }
+  return "Choose a font.";
+}
+
 async function runBuiltin(tool, tab) {
+  if (tool.builtin === "fontSelect") return showFonts(tab);
   if (tool.builtin === "lookup") return lookUp(tool, tab);
   if (tool.builtin === "clearSiteData") return clearSiteData(tab);
   if (tool.builtin === "qrCode") {
@@ -864,7 +970,9 @@ async function runCustom(tool, tab) {
 async function runPageTool(tool, tab) {
   const [outcome] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    func: tool.run
+    func: tool.run,
+    // Tools that patch the page's own objects need its MAIN world.
+    world: tool.world || "ISOLATED"
   });
   if (tool.id === "invert-case" && !outcome?.result) {
     return "Select some text, then click Invert Case again.";
@@ -873,14 +981,62 @@ async function runPageTool(tool, tab) {
   return outcome?.result?.message || `${tool.name} executed.`;
 }
 
+// Button order follows the order of these categories.
+const CATEGORIES = [
+  { name: "Reading", colour: "#60a5fa", ids: ["dark-mode", "reader-focus", "reading-time", "auto-scroll", "read-aloud", "font-select", "define", "synonym"] },
+  { name: "Media", colour: "#c084fc", ids: ["vid-speed", "picture-in-picture", "frame-grab", "frequency-switch", "image-downloader"] },
+  { name: "Editing", colour: "#fbbf24", ids: ["invert-case", "highlighter", "edit-page", "uncheck-all", "element-remover", "image-remover", "kill-sticky"] },
+  { name: "Utilities", colour: "#34d399", ids: ["copy-bank", "article-pdf", "color-picker", "font-finder", "qr-code", "scratchpad"] },
+  { name: "Privacy", colour: "#f87171", ids: ["show-passwords", "allow-copy-paste", "clear-site-data"] },
+  { name: "Custom", colour: "#9ca3af", ids: [] }
+];
+const CUSTOM = CATEGORIES[CATEGORIES.length - 1];
+const categoryOf = (tool) => CATEGORIES.find(c => c.ids.includes(tool.id)) || CUSTOM;
+
+// Added here so popup.css needs no changes.
+function addCategoryStyles() {
+  const style = document.createElement("style");
+  style.textContent = `
+    .tool[data-category] { background: color-mix(in srgb, var(--category) 14%, #1f2937); border-color: color-mix(in srgb, var(--category) 40%, #374151); }
+    .tool[data-category]:hover { background: color-mix(in srgb, var(--category) 26%, #1f2937); border-color: var(--category); }
+    .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 10px; margin-bottom: 8px; font-size: 10px; color: #9ca3af; }
+    .legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--category); }
+  `;
+  document.head.appendChild(style);
+}
+
+function renderLegend(tools) {
+  $("toolLegend")?.remove();
+  const legend = document.createElement("div");
+  legend.id = "toolLegend";
+  legend.className = "legend";
+  for (const category of CATEGORIES) {
+    if (!tools.some(tool => categoryOf(tool) === category)) continue;
+    const item = document.createElement("span");
+    item.textContent = category.name;
+    item.style.setProperty("--category", category.colour);
+    legend.appendChild(item);
+  }
+  $("toolGrid").before(legend);
+}
+
 function renderTools() {
   const grid = $("toolGrid");
   grid.replaceChildren();
-  const allTools = [...DEFAULT_TOOLS, ...customTools];
+  const allTools = [...DEFAULT_TOOLS, ...customTools].sort((a, b) => {
+    const first = categoryOf(a), second = categoryOf(b);
+    return CATEGORIES.indexOf(first) - CATEGORIES.indexOf(second) ||
+      first.ids.indexOf(a.id) - second.ids.indexOf(b.id);
+  });
+  renderLegend(allTools);
   for (const tool of allTools) {
     const button = document.createElement("button");
     button.className = "tool";
     button.type = "button";
+    const category = categoryOf(tool);
+    button.dataset.category = category.name;
+    button.style.setProperty("--category", category.colour);
+    button.title = `${tool.name} (${category.name})`;
     button.innerHTML = `<span class="tool-icon"></span><span class="tool-name"></span>`;
     button.querySelector(".tool-icon").textContent = tool.icon || "✨";
     button.querySelector(".tool-name").textContent = tool.name;
@@ -979,6 +1135,7 @@ $("addTool").addEventListener("click", async () => {
 (async function init() {
   const stored = await chrome.storage.local.get("customTools");
   customTools = Array.isArray(stored.customTools) ? stored.customTools : [];
+  addCategoryStyles();
   renderTools();
   renderCustomList();
 })();
